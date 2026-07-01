@@ -1,7 +1,9 @@
 # api/main.py
 from fastapi import FastAPI
+from fastapi import UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 from io import BytesIO
@@ -11,8 +13,10 @@ import sys
 from storage.database import init_db
 from config import DB_PATH
 import json
-from datetime import date
+from datetime import date, datetime
+import shutil
 
+RESUME_PATH = "scorer/resume.pdf"
 CONFIG_PATH = "data/config.json"
 DEFAULT_CONFIG = {
     "keywords":           ["Product Manager", "Associate Product Manager"],
@@ -76,6 +80,41 @@ def update_config(body: dict):
             cfg[key] = body[key]
     write_config(cfg)
     return cfg
+
+@app.get("/api/resume/info")
+def get_resume_info():
+    if not os.path.exists(RESUME_PATH):
+        return {"exists": False}
+    stat = os.stat(RESUME_PATH)
+    return {
+        "exists":        True,
+        "size_kb":       round(stat.st_size / 1024, 1),
+        "last_modified": datetime.fromtimestamp(stat.st_mtime).strftime("%d %b %Y, %I:%M %p"),
+    }
+
+@app.post("/api/resume/upload")
+async def upload_resume(file: UploadFile = File(...)):
+    if not file.filename.endswith(".pdf"):
+        return {"error": "Only PDF files are accepted"}
+    os.makedirs("scorer", exist_ok=True)
+    with open(RESUME_PATH, "wb") as f:
+        shutil.copyfileobj(file.file, f)
+    stat = os.stat(RESUME_PATH)
+    return {
+        "ok":            True,
+        "size_kb":       round(stat.st_size / 1024, 1),
+        "last_modified": datetime.fromtimestamp(stat.st_mtime).strftime("%d %b %Y, %I:%M %p"),
+    }
+
+@app.get("/api/resume/download")
+def download_resume():
+    if not os.path.exists(RESUME_PATH):
+        return {"error": "No resume found"}
+    return FileResponse(
+        RESUME_PATH,
+        media_type="application/pdf",
+        filename="resume.pdf"
+    )
 
 @app.get("/api/jobs")
 def get_jobs(min_score: float = 0, limit: int = 100):

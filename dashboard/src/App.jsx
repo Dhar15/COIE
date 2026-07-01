@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 
 const API = "http://localhost:8000";
 
@@ -373,7 +373,105 @@ function SkippedRow({ job: j, onStatusChange }) {
   );
 }
 
-function SettingsPanel({ onSave }) {
+function ResumeSection({ API }) {
+  const [info, setInfo]       = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [msg, setMsg]         = useState("");
+  const inputRef              = useRef();
+
+  useEffect(() => {
+    fetch(`${API}/api/resume/info`)
+      .then(r => r.json())
+      .then(setInfo);
+  }, []);
+
+  const handleUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setUploading(true);
+    setMsg("");
+    const form = new FormData();
+    form.append("file", file);
+    const res  = await fetch(`${API}/api/resume/upload`, { method: "POST", body: form });
+    const data = await res.json();
+    if (data.ok) {
+      setInfo({ exists: true, size_kb: data.size_kb, last_modified: data.last_modified });
+      setMsg("✓ Resume updated");
+    } else {
+      setMsg(`✗ ${data.error}`);
+    }
+    setUploading(false);
+    setTimeout(() => setMsg(""), 3000);
+  };
+
+  return (
+    <div style={{ marginBottom: 32 }}>
+      <div className="settings-label">Resume</div>
+      <div style={{
+        background: "var(--surface)", border: "1px solid var(--border)",
+        borderRadius: 10, padding: "16px 20px",
+        display: "flex", alignItems: "center", justifyContent: "space-between",
+        gap: 16, flexWrap: "wrap"
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          {/* PDF icon */}
+          <div style={{
+            width: 40, height: 40, borderRadius: 8, background: "rgba(229,57,53,0.12)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            fontSize: 18, flexShrink: 0
+          }}>📄</div>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text)", marginBottom: 2 }}>
+              resume.pdf
+            </div>
+            {info?.exists
+              ? <div style={{ fontSize: 11, color: "var(--muted)", fontFamily: "JetBrains Mono" }}>
+                  {info.size_kb} KB · Updated {info.last_modified}
+                </div>
+              : <div style={{ fontSize: 11, color: "#e55", fontFamily: "JetBrains Mono" }}>
+                  No resume uploaded yet
+                </div>
+            }
+          </div>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          {msg && <span style={{
+            fontSize: 12, fontFamily: "JetBrains Mono",
+            color: msg.startsWith("✓") ? "var(--accent)" : "#e55"
+          }}>{msg}</span>}
+
+            {/* Preview button — only show if resume exists */}
+            {info?.exists && (
+              <a href={`${API}/api/resume/download`} target="_blank" rel="noreferrer">
+                <button className="action-btn" style={{ padding: "8px 16px", color:"var(--accent2)", borderColor:"rgba(123,97,255,0.3)" }}>
+                  ↗ Preview
+                </button>
+              </a>
+            )}
+
+          <button
+            className="refresh-btn"
+            onClick={() => inputRef.current.click()}
+            disabled={uploading}
+            style={{ padding: "8px 16px", fontSize: 12 }}
+          >
+            {uploading ? "Uploading..." : "↑ Upload PDF"}
+          </button>
+          <input
+            ref={inputRef} type="file" accept=".pdf"
+            style={{ display: "none" }}
+            onChange={handleUpload}
+          />
+        </div>
+      </div>
+      <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 6, fontFamily: "JetBrains Mono" }}>
+        New resume takes effect on next pipeline run · PDF only
+      </div>
+    </div>
+  );
+}
+
+function SettingsPanel({ API, onSave }) {
   const cfg = useFetch(`${API}/api/config`);
   const [form, setForm] = useState(null);
   const [saved, setSaved] = useState(false);
@@ -409,6 +507,7 @@ function SettingsPanel({ onSave }) {
 
   return (
     <>
+      <ResumeSection API={API} />
       <div className="page-header">
         <div>
           <div className="page-title">Pipeline <span>Settings</span></div>
@@ -915,7 +1014,7 @@ export default function COIE() {
           )}
 
           {nav === "settings" && (
-            <SettingsPanel onSave={() => { stats.refetch(); allJobs.refetch(); }} />
+            <SettingsPanel API = {API} onSave={() => { stats.refetch(); allJobs.refetch(); }} />
           )}
         </main>
       </div>

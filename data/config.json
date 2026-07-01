@@ -1,12 +1,17 @@
 {
   "keywords": [
-    "Associate Product Manager",
+    "Product Manager",
     "Consultant",
-    "Presales Consultant"
+    "Presales Consultant",
+    "Solutioning Consultant",
+    "IT Manager"
   ],
   "locations": [
-    "Bengaluru"
+    "Bengaluru",
+    "Hyderabad",
+    "Mumbai",
+    "Pune"
   ],
-  "match_threshold": 70,
+  "match_threshold": 65,
   "outreach_threshold": 75
 }
