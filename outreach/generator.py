@@ -8,6 +8,7 @@ from loguru import logger
 load_dotenv()
 
 client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 
 def generate_email(job_title, company, job_description, recruiter):
     resume_text    = extract_resume_text()
@@ -45,27 +46,36 @@ BODY:
 <email body>"""
 
     try:
+        logger.info(f"[Generator] Calling Groq model={GROQ_MODEL} for {job_title} @ {company}")
         response = client.chat.completions.create(
-            model    = "llama-3.1-8b-instant",   # free, fast
-            messages = [{"role": "user", "content": prompt}],
-            max_tokens = 500,
+            model      = GROQ_MODEL,
+            messages   = [{"role": "user", "content": prompt}],
+            max_tokens = 1500,
         )
 
-        raw   = response.choices[0].message.content.strip()
+        choice = response.choices[0]
+        raw    = (choice.message.content or "").strip()
+        logger.info(f"[Generator] finish_reason={choice.finish_reason}, {len(raw)} chars returned")
+
+        if not raw:
+            logger.warning(f"[Generator] Empty response for {job_title} @ {company}")
+            return None
+
         lines = raw.split("\n")
 
         subject = ""
         body    = ""
-
+        
         for i, line in enumerate(lines):
-            if line.startswith("SUBJECT:"):
-                subject = line.replace("SUBJECT:", "").strip()
-            elif line.startswith("BODY:"):
+            clean = line.strip().lstrip("*#").strip()
+            if clean.upper().startswith("SUBJECT:"):
+                subject = clean[len("SUBJECT:"):].strip().strip("*").strip()
+            elif clean.upper().startswith("BODY:"):
                 body = "\n".join(lines[i+1:]).strip()
                 break
 
         if not subject or not body:
-            logger.warning(f"[Generator] Unexpected format for {job_title} @ {company}")
+            logger.warning(f"[Generator] Unexpected format for {job_title} @ {company} — raw: {raw[:300]}")
             return None
 
         logger.info(f"[Generator] Email generated for {job_title} @ {company}")

@@ -256,8 +256,8 @@ def perform_outreach(hash_id: str):
     )
 
     if not email:
-        return {"error": "Email generation failed"}
-
+        return {"error": "Email generation failed — no usable draft came back from the AI service. See logs/coie.log."}
+        
     update_outreach(hash_id, recruiter, email)
 
     return {

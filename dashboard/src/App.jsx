@@ -628,6 +628,7 @@ function OutreachCard({ job: j, onStatusChange }) {
   const [status, setStatus]   = useState(j.status || "New");
   const [showDraft, setShowDraft] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const [draft, setDraft]     = useState({
     subject:  j.email_subject || "",
     body:     j.email_body    || "",
@@ -643,11 +644,12 @@ function OutreachCard({ job: j, onStatusChange }) {
 
   const handleOutreach = async () => {
     setLoading(true);
+    setError("");
     try {
       const r = await fetch(`${API}/api/jobs/${j.hash_id}/outreach`, { method: "POST" });
       const data = await r.json();
       if (data.error) {
-        alert(data.error);
+        setError(data.error);
       } else {
         setDraft({
           subject:   data.email_subject,
@@ -658,7 +660,7 @@ function OutreachCard({ job: j, onStatusChange }) {
         setShowDraft(true);
       }
     } catch(e) {
-      alert("Outreach request failed — is the API running?");
+      setError("Couldn't reach the API — is uvicorn running?");
     } finally {
       setLoading(false);
     }
@@ -712,6 +714,14 @@ function OutreachCard({ job: j, onStatusChange }) {
               {draft.body}
             </div>
           )}
+        </div>
+      )}
+
+      {error && (
+        <div style={{ marginTop:10, padding:"8px 12px", background:"rgba(255,71,87,0.08)",
+                      border:"1px solid rgba(255,71,87,0.25)", borderRadius:6, fontSize:11,
+                      color:"var(--danger)", fontFamily:"JetBrains Mono" }}>
+          ⚠ {error}
         </div>
       )}
 
