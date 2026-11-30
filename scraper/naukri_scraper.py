@@ -69,23 +69,14 @@ class NaukriScraper(BaseScraper):
                     # Random delay between requests — looks more human
                     time.sleep(random.uniform(2, 4))
 
-            browser.close()
-
-        fresh_jobs = []
-        for job in jobs:
-            posted = (job.posted_text or "").lower()
-            # Keep if posted text is empty (unknown), recent, or not stale
-            if not posted or not any(sig in posted for sig in STALE_SIGNALS):
-                fresh_jobs.append(job)
-            else:
-                logger.warning(f"[Naukri] Skipping stale job ({job.posted_text}): {job.title} @ {job.company}")    
+            browser.close()    
         
         return jobs
 
     def _scrape_one(self, page: Page, keyword: str, location: str) -> list[Job]:
         kw_slug  = keyword.lower().replace(' ', '-')
         loc_slug = location.lower().replace(' ', '-')
-        url      = f"https://www.naukri.com/{kw_slug}-jobs-in-{loc_slug}?jobAge=7"
+        url      = f"https://www.naukri.com/{kw_slug}-jobs-in-{loc_slug}?jobAge=3"
 
         page.goto(url, wait_until="domcontentloaded", timeout=30000)
 

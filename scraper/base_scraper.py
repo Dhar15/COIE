@@ -1,5 +1,6 @@
 # scraper/base_scraper.py
 import hashlib
+import re
 from abc import ABC, abstractmethod
 from storage.models import Job
 from loguru import logger
@@ -9,33 +10,43 @@ class BaseScraper(ABC):
     SOURCE = ""
 
     def normalize_posted(self, posted_text: str, source: str) -> str:
-        """Normalize posted_text to consistent relative format."""
+        """Convert what a site shows ("3 Days Ago", "2026-11-29") into an absolute
+        timestamp string, so the age can be recomputed whenever it's displayed.
+        Returns "" when the age can't be determined."""
         if not posted_text:
             return ""
+        text = posted_text.strip()
 
-        text = posted_text.strip().lower()
+        if text.startswith("~"):          # estimate built by a scraper (see Indeed)
+            return text
+        try:                              # already ISO, e.g. LinkedIn's "2026-11-29"
+            datetime.fromisoformat(text)
+            return text
+        except ValueError:
+            pass
 
-        # LinkedIn stores ISO dates like "2026-02-24"
-        if source == "LinkedIn":
-            try:
-                posted_date = datetime.strptime(posted_text.strip(), "%Y-%m-%d")
-                delta = (datetime.now() - posted_date).days
-                if delta == 0:
-                    return "Today"
-                elif delta == 1:
-                    return "1 day ago"
-                elif delta <= 7:
-                    return f"{delta} days ago"
-                elif delta <= 14:
-                    return "1 week ago"
-                else:
-                    return f"{delta // 7} weeks ago"
-            except ValueError:
-                return posted_text   
+        t   = text.lower().replace("posted", "").replace("few", "1").strip()
+        now = datetime.now()
 
-        # Naukri sometimes says "Posted X days ago" — stripping the "Posted" prefix
-        text = text.replace("posted", "").replace("few", "1").strip()
-        return text.capitalize()
+        if any(k in t for k in ("just now", "just posted", "today", "second")):
+            return now.isoformat(timespec="minutes")
+        if "yesterday" in t:
+            return (now - timedelta(days=1)).isoformat(timespec="minutes")
+
+        m = re.search(r"(\d+)\+?\s*(minute|min|hour|hr|day|week|month)", t)
+        if not m:
+            logger.warning(f"[{source}] Unparseable posted text: '{posted_text}'")
+            return ""
+
+        n, unit = int(m.group(1)), m.group(2)
+        delta = {
+            "minute": timedelta(minutes=n), "min":  timedelta(minutes=n),
+            "hour":   timedelta(hours=n),   "hr":   timedelta(hours=n),
+            "day":    timedelta(days=n),
+            "week":   timedelta(weeks=n),
+            "month":  timedelta(days=30 * n),
+        }[unit]
+        return (now - delta).isoformat(timespec="minutes")
 
     def scrape(self, keywords: list[str], locations: list[str]) -> list[Job]:
         """

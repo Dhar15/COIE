@@ -6,6 +6,9 @@ from playwright.sync_api import Page
 from scraper.base_scraper import BaseScraper
 from storage.models import Job
 from loguru import logger
+from datetime import datetime, timedelta
+
+INDEED_MAX_AGE_DAYS = 3
 
 # Map city names to Indeed location strings
 INDEED_LOCATIONS = {
@@ -77,22 +80,13 @@ class IndeedScraper(BaseScraper):
 
             browser.close()
 
-        # Filter stale jobs
-        fresh = []
-        for job in jobs:
-            posted = (job.posted_text or "").lower()
-            if not posted or not any(s in posted for s in STALE_SIGNALS):
-                fresh.append(job)
-            else:
-                logger.warning(f"[Indeed] Skipping stale ({job.posted_text}): {job.title} @ {job.company}")
-
-        return fresh
+        return jobs
 
     def _scrape_one(self, page: Page, keyword: str, location: str) -> list[Job]:
         indeed_loc = INDEED_LOCATIONS.get(location, location)
         q = keyword.replace(' ', '+')
         l = indeed_loc.replace(' ', '+').replace(',', '%2C')
-        url = f"https://in.indeed.com/jobs?q={q}&l={l}&fromage=7&radius=25"
+        url = f"https://in.indeed.com/jobs?q={q}&l={l}&fromage={INDEED_MAX_AGE_DAYS}&radius=25"
 
         page.goto(url, wait_until="domcontentloaded", timeout=30000)
 
@@ -175,6 +169,8 @@ class IndeedScraper(BaseScraper):
             if not jk or not title_text or not company_text:
                 continue
 
+            posted_raw = ""
+
             # Click the card to load JD in right panel
             try:
                 el = page.query_selector(f'h2 a[data-jk="{jk}"]')
@@ -202,6 +198,19 @@ class IndeedScraper(BaseScraper):
                             return '';
                         }
                     """)
+
+                    posted_raw = page.evaluate("""
+                        () => {
+                            const pane = document.querySelector('#jobsearch-ViewjobPaneWrapper, .jobsearch-RightPane');
+                            if (!pane) return '';
+                            const re = /^(just posted|today|posted\s*\d+\+?\s*(hours?|days?)\s*ago|\d+\+?\s*(hours?|days?)\s*ago)$/i;
+                            for (const el of pane.querySelectorAll('span, div, p')) {
+                                const t = (el.innerText || '').trim();
+                                if (el.children.length === 0 && t.length < 40 && re.test(t)) return t;
+                            }
+                            return '';
+                        }
+                    """)
                 else:
                     desc = ""
             except Exception as e:
@@ -215,11 +224,12 @@ class IndeedScraper(BaseScraper):
                 location    = card.get("loc") or location,
                 url         = job_url,
                 description = desc[:3000] if desc else "",
-                posted_text = card.get("posted") or "",
+                posted_text = posted_raw or f"~{(datetime.now() - timedelta(days=INDEED_MAX_AGE_DAYS)).isoformat(timespec='minutes')}",
             ))
 
         scored = sum(1 for j in jobs if j.description and len(j.description) > 50)
-        logger.info(f"[Indeed] {len(jobs)} jobs, {scored} with JD — {keyword} @ {location}")    
+        dated = sum(1 for j in jobs if not j.posted_text.startswith("~"))
+        logger.info(f"[Indeed] {len(jobs)} jobs, {scored} with JD — {keyword} @ {location}, {dated} with real posted date")    
 
         return jobs
 

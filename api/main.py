@@ -55,6 +55,33 @@ def write_config(cfg: dict):
         json.dump(cfg, f, indent=2)
 
 def compute_posted_text(job: dict) -> str:
+    raw = (job.get("posted_text") or "").strip()
+    estimated = raw.startswith("~")
+    try:
+        posted = datetime.fromisoformat(raw.lstrip("~"))
+    except ValueError:
+        return legacy_posted_text(job)       # rows saved before the absolute-date change
+
+    if estimated:                            # upper bound on age, not an exact date
+        days = max((datetime.now() - posted).days, 1)
+        return f"≤{days} day{'s' if days != 1 else ''} ago"
+
+    if len(raw) == 10:                       # date only (LinkedIn) → label by calendar day
+        days = (date.today() - posted.date()).days
+    else:
+        age   = datetime.now() - posted
+        hours = int(age.total_seconds() // 3600)
+        if hours < 1:
+            return "Just now"
+        if hours < 24:
+            return f"{hours} hour{'s' if hours != 1 else ''} ago"
+        days = age.days
+
+    if days <= 0:
+        return "Today"
+    return "1 day ago" if days == 1 else f"{days} days ago"
+
+def legacy_posted_text(job: dict) -> str:
     if job.get("source") != "Indeed":
         return job.get("posted_text") or "—"
     # Indeed — derive relative label from scraped_at
@@ -257,7 +284,7 @@ def perform_outreach(hash_id: str):
 
     if not email:
         return {"error": "Email generation failed — no usable draft came back from the AI service. See logs/coie.log."}
-        
+
     update_outreach(hash_id, recruiter, email)
 
     return {
@@ -274,7 +301,7 @@ def export_jobs():
     with get_conn() as conn:
         rows = conn.execute("""
             SELECT title, company, location, source, match_score,
-                   posted_text, status, url, recruiter, recruiter_email
+                   posted_text, status, url, recruiter, scraped_at, recruiter_email
             FROM jobs
             WHERE match_score > 0
             AND status NOT IN ('Skipped', 'Rejected')
@@ -317,7 +344,7 @@ def export_jobs():
             row["location"],
             row["source"],
             f"{row['match_score']}%",
-            row["posted_text"] or "—",
+            compute_posted_text(dict(row)),
             row["status"],
             row["recruiter"] or "—",
             row["recruiter_email"] or "—",
