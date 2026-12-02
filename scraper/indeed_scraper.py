@@ -2,6 +2,7 @@
 import time
 import random
 import re
+import os
 from playwright.sync_api import Page
 from scraper.base_scraper import BaseScraper
 from storage.models import Job
@@ -111,12 +112,13 @@ class IndeedScraper(BaseScraper):
         raw_cards = page.evaluate("""
             () => {
                 // data-jk is on the <a> inside <h2>, not on the card container
-                const anchors = document.querySelectorAll('h2 a[data-jk]');
+                const anchors = Array.from(document.querySelectorAll(
+                    '.job_seen_beacon h2 a, .job_seen_beacon a[data-jk], .job_seen_beacon a[href*="jk="]'));
                 const results = [];
                 const seen = new Set();
 
                 Array.from(anchors).slice(0, 15).forEach(a => {
-                    const jk = a.getAttribute('data-jk');
+                    const jk = a.getAttribute('data-jk') || ((a.href || '').match(/[?&]jk=([0-9a-f]+)/) || [])[1];
                     if (!jk || seen.has(jk)) return;
                     seen.add(jk);
 
@@ -158,6 +160,14 @@ class IndeedScraper(BaseScraper):
         """)
 
         if not raw_cards:
+            counts = page.evaluate("""() => ({
+                anchors: document.querySelectorAll('h2 a[data-jk]').length,
+                beacons: document.querySelectorAll('.job_seen_beacon').length,
+                results: document.querySelectorAll('.resultContent').length })""")
+            logger.warning(f"[Indeed] 0 cards extracted — title='{page.title()}' counts={counts}")
+            os.makedirs("data", exist_ok=True)
+            with open("data/indeed_debug.html", "w", encoding="utf-8") as f:
+                f.write(page.content())
             return []
 
         jobs = []
@@ -173,7 +183,7 @@ class IndeedScraper(BaseScraper):
 
             # Click the card to load JD in right panel
             try:
-                el = page.query_selector(f'h2 a[data-jk="{jk}"]')
+                el = page.query_selector(f'a[data-jk="{jk}"], a[href*="jk={jk}"]')
                 if el:
                     try:
                         el.click(timeout=5000, force=True)  

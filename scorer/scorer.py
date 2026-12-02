@@ -1,14 +1,12 @@
 from sentence_transformers import SentenceTransformer, util
 from scorer.resume_parser import extract_resume_text
 from storage.models import Job
+from scorer.profile import build_profile
+from scorer.judge import judge_jobs, JUDGE_TOP_N
 from loguru import logger
 import re
 
 model = SentenceTransformer("all-MiniLM-L6-v2")
-
-# ← Set this once to reflect your actual experience
-CANDIDATE_YEARS = 3
-CANDIDATE_LEVEL = "mid"   # "junior" | "mid" | "senior"
 
 SENIOR_KEYWORDS = ["senior", "lead", "staff", "principal", "director", "head of", "vp ", "vice president", "group pm"]
 
@@ -57,26 +55,42 @@ def extract_required_experience(text: str) -> int | None:
 
     return None
 
-def experience_penalty(required: int | None) -> float:
-    if required is None: return 1.0
-    gap = required - CANDIDATE_YEARS
-    if gap <= 0:  return 1.0
-    elif gap <= 2: return 0.90
-    elif gap <= 5: return 0.75
-    else:          return 0.55
+EXP_CAP = 25.0   # jobs needing far more experience than you have can never rank high
 
-def seniority_penalty(text: str, title: str = "") -> float:
-    combined = (text + " " + title).lower() 
-    if any(kw in combined for kw in SENIOR_KEYWORDS):
-        return 0.80 if CANDIDATE_LEVEL != "senior" else 1.0
+def experience_penalty(required: int | None, years: float) -> tuple[float, bool]:
+    """Returns (multiplier, hard_gate). Gate = requirement is 3+ years above yours."""
+    if required is None:
+        return 1.0, False
+    gap = required - years
+    if gap <= 0.5:  return 1.0, False
+    if gap <= 1.5:  return 0.90, False
+    if gap < 3:     return 0.70, False
+    return 0.50, True
 
-    return 1.0
+def seniority_penalty(title: str, level: str) -> float:
+    """Title only. Descriptions say 'lead teams' and 'senior stakeholders' even for mid roles."""
+    if level == "senior":
+        return 1.0
+    t = f" {title.lower()} "
+    return 0.60 if any(f" {kw.strip()} " in t or t.strip().startswith(kw.strip() + " ")
+                       for kw in SENIOR_KEYWORDS) else 1.0
+
+def skill_overlap(text: str, skills: list[str]) -> tuple[float, list[str]]:
+    """Which of your skills does this JD mention? Returns (0-100 score, matched list)."""
+    t = text.lower()
+    matched = [s for s in skills
+               if 2 < len(s) <= 40 and re.search(rf"(?<![a-z0-9]){re.escape(s)}(?![a-z0-9])", t)]
+    return min(len(matched) / 6, 1.0) * 100, matched   # 6+ matching skills = full marks
 
 def score_jobs(jobs: list[Job], match_threshold: float = 75) -> list[Job]:
     resume_text = extract_resume_text()
     resume_emb  = model.encode(resume_text, convert_to_tensor=True)
+    profile = build_profile(resume_text)
+    years, level, skills = profile["years"], profile.get("level", "mid"), profile["skills"]
+    logger.info(f"Scoring as: {years} yrs, level={level}, {len(skills)} skills")
     scored, passed = [], 0
 
+    eligible = []
     for job in jobs:
         if not job.description or len(job.description) < 50:
             job.match_score = 0.0
@@ -90,22 +104,43 @@ def score_jobs(jobs: list[Job], match_threshold: float = 75) -> list[Job]:
 
         # Apply penalties
         required_exp = extract_required_experience(job.description)
-        exp_mult     = experience_penalty(required_exp)
-        sen_mult     = seniority_penalty(job.description, job.title)
-        final_score  = round(base_score * exp_mult * sen_mult, 1)
+        exp_mult, exp_gate = experience_penalty(required_exp, years)
+        sen_mult = seniority_penalty(job.title, level)
+        skill_pct, matched = skill_overlap(job.title + " " + job.description, skills)
+
+        blended = 0.5 * base_score + 0.5 * skill_pct
+        final_score = round(blended * exp_mult * sen_mult, 1)
+        if exp_gate:
+            final_score = min(final_score, EXP_CAP)
 
         job.match_score = final_score
+
+        if not exp_gate:
+            eligible.append(job)
 
         if final_score >= match_threshold:
             passed += 1
 
         logger.info(
-            f"  {final_score}% (base:{round(base_score,1)}% "
-            f"exp_req:{required_exp}yr exp_mult:{exp_mult} sen_mult:{sen_mult}) "
-            f"— {job.title} @ {job.company}"
+            f"  {final_score}% (emb:{round(base_score,1)} skills:{round(skill_pct)}[{len(matched)}] "
+            f"exp_req:{required_exp} vs {years} gate:{exp_gate} sen:{sen_mult}) "
+            f"— {job.title} @ {job.company} | matched: {', '.join(matched[:6])}"
         )
 
         scored.append(job)
 
+    # LLM judge on the best cheap-score candidates; everything else is capped below the threshold
+    pool   = sorted(eligible, key=lambda j: j.match_score, reverse=True)[:JUDGE_TOP_N]
+    judged = judge_jobs(pool, profile, resume_text)
+    if judged:
+        judged_ids = {id(j) for j in judged}
+        for job in scored:
+            if id(job) not in judged_ids and job.match_score > 0:
+                job.match_score = min(job.match_score, 39.0)
+    else:
+        logger.warning("Judge returned nothing — keeping cheap scores")
+
+    passed = sum(1 for j in scored if j.match_score >= match_threshold)
     logger.info(f"Scoring complete: {passed}/{len(scored)} above {match_threshold}%")
+
     return sorted(scored, key=lambda j: j.match_score, reverse=True)
