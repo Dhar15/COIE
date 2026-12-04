@@ -20,3 +20,4 @@ class Job:
     email_subject:      str  = ""
     email_body:         str  = ""
     status:             str  = "New"
+    match_reason:       str  = ""

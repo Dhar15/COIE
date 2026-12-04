@@ -65,7 +65,7 @@ def run_pipeline():
 
     # 5. Update scores in DB
     for job in scored_jobs:
-        update_score(job.hash_id, job.match_score)
+        update_score(job.hash_id, job.match_score, getattr(job, "match_reason", ""))
 
     # 6. Summary
     high = [j for j in scored_jobs if j.match_score >= MATCH_THRESHOLD]

@@ -30,7 +30,8 @@ def init_db():
             recruiter_linkedin TEXT DEFAULT '',
             email_subject     TEXT DEFAULT '',
             email_body        TEXT DEFAULT '',
-            status            TEXT DEFAULT 'New'
+            status            TEXT DEFAULT 'New',
+            match_reason      TEXT DEFAULT ''
         )""")
 
         # Add new columns to existing DB if running on old schema
@@ -39,6 +40,7 @@ def init_db():
             ("recruiter_linkedin", "TEXT DEFAULT ''"),
             ("email_subject",      "TEXT DEFAULT ''"),
             ("email_body",         "TEXT DEFAULT ''"),
+            ("match_reason",       "TEXT DEFAULT ''"),
         ]:
             try:
                 conn.execute(f"ALTER TABLE jobs ADD COLUMN {col} {definition}")
@@ -53,8 +55,8 @@ def insert_job(job):
                 url, description, posted_text, scraped_at,
                 match_score, recruiter, recruiter_title,
                 recruiter_email, recruiter_linkedin,
-                email_subject, email_body, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                email_subject, email_body, status, match_reason
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             str(job.hash_id   or ""),
             str(job.title     or ""),   
@@ -72,7 +74,8 @@ def insert_job(job):
             "",   # recruiter_linkedin
             "",   # email_subject
             "",   # email_body
-            "New" # status
+            "New", # status
+            str(getattr(job, "match_reason", "") or ""),
         ))
 
 def cleanup_old_jobs(days: int = 7):
@@ -85,11 +88,11 @@ def cleanup_old_jobs(days: int = 7):
         """, (f"-{days}",)).rowcount
     logger.info(f"Cleaned up {deleted} stale jobs older than {days} days")
 
-def update_score(hash_id: str, score: float):
+def update_score(hash_id: str, score: float, reason: str = ""):
     with get_conn() as conn:
         conn.execute(
-            "UPDATE jobs SET match_score=? WHERE hash_id=?",
-            (float(score), str(hash_id)))
+            "UPDATE jobs SET match_score=?, match_reason=? WHERE hash_id=?",
+            (float(score), str(reason or ""), str(hash_id)))
 
 def get_all_jobs() -> list:
     with get_conn() as conn:
@@ -98,7 +101,7 @@ def get_all_jobs() -> list:
                    url, description, posted_text, scraped_at,
                    match_score, recruiter, recruiter_title,
                    recruiter_email, recruiter_linkedin,
-                   email_subject, email_body, status
+                   email_subject, email_body, status, match_reason
             FROM jobs
         """).fetchall()
     return [Job(**dict(r)) for r in rows]

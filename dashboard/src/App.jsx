@@ -91,6 +91,10 @@ const styles = `
   .score-track { flex:1; height:4px; background: var(--border); border-radius:2px; overflow:hidden; }
   .score-fill  { height:100%; border-radius:2px; transition: width 0.5s ease; }
   .score-num   { font-size:11px; font-family:'JetBrains Mono',monospace; font-weight:600; min-width:34px; text-align:right; }
+  
+  .reason-btn { display:inline-flex; align-items:center; justify-content:center; width:14px; height:14px; border-radius:50%; border:1px solid var(--muted); color:var(--muted); font-size:9px; font-weight:700; font-family:'JetBrains Mono',monospace; cursor:help; flex-shrink:0; transition: all 0.15s; }
+  .reason-btn:hover { border-color:var(--accent2); color:var(--accent2); }
+  .reason-pop { position:fixed; transform:translateX(-50%); z-index:300; max-width:260px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:8px 11px; font-size:11px; line-height:1.6; color:var(--text); font-family:'JetBrains Mono',monospace; box-shadow:0 6px 20px rgba(0,0,0,0.5); pointer-events:none; }
 
   .source-pill { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 10px; font-family: 'JetBrains Mono', monospace; font-weight: 600; }
   .pill-LinkedIn { background: rgba(0,119,181,0.15); color: #3a9fd6; }
@@ -243,6 +247,21 @@ function Funnel({ stats }) {
   );
 }
 
+function ReasonTip({ reason }) {
+  const [pos, setPos] = useState(null);
+  if (!reason) return null;
+  const show = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setPos({ x: r.left + r.width / 2, y: r.bottom + 8 });
+  };
+  return (
+    <>
+      <span className="reason-btn" onMouseEnter={show} onMouseLeave={() => setPos(null)}>?</span>
+      {pos && <div className="reason-pop" style={{ left: pos.x, top: pos.y }}>{reason}</div>}
+    </>
+  );
+}
+
 function JobRow({ job: j, onStatusChange }) {
   const [status, setStatus] = useState(j.status || "New");
   const handle = async (e) => {
@@ -258,7 +277,12 @@ function JobRow({ job: j, onStatusChange }) {
       </td>
       <td style={{ color:"#a0a8bc", maxWidth:160 }}>{j.company}</td>
       <td><SourcePill source={j.source} /></td>
-      <td style={{ minWidth:130 }}><ScoreBar score={j.match_score} /></td>
+      <td style={{ minWidth:130 }}>
+        <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+          <ScoreBar score={j.match_score} />
+          <ReasonTip reason={j.match_reason} />
+        </div>
+      </td>
       <td style={{ color:"var(--muted)", fontFamily:"JetBrains Mono", fontSize:10, whiteSpace:"nowrap" }}>{j.posted_text||"—"}</td>
       <td>
         <select className="status-select" value={status} onChange={handle}>
@@ -685,7 +709,9 @@ function OutreachCard({ job: j, onStatusChange }) {
           )}
         </div>
         <div style={{ textAlign:"right", flexShrink:0 }}>
-          <div style={{ fontSize:22, fontWeight:800, color:c }}>{j.match_score}%</div>
+          <div style={{ fontSize:22, fontWeight:800, color:c, display:"flex", alignItems:"center", justifyContent:"flex-end", gap:8 }}>
+            {j.match_score}% <ReasonTip reason={j.match_reason} />
+          </div>
           <StatusBadge status={status}/>
         </div>
       </div>

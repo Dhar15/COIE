@@ -151,7 +151,7 @@ def get_jobs(min_score: float = 0, limit: int = 100):
             SELECT hash_id, title, company, location, source,
                    url, posted_text, scraped_at, match_score,
                    recruiter, recruiter_title, recruiter_email,
-                   recruiter_linkedin, email_subject, email_body, status
+                   recruiter_linkedin, email_subject, email_body, status, match_reason
             FROM jobs
             WHERE match_score >= ?
             AND status NOT IN ('Skipped', 'Rejected')  
@@ -170,7 +170,7 @@ def get_skipped_jobs():
             SELECT hash_id, title, company, location, source,
                    url, posted_text, scraped_at, match_score,
                    recruiter, recruiter_title, recruiter_email,
-                   recruiter_linkedin, email_subject, email_body, status
+                   recruiter_linkedin, email_subject, email_body, status, match_reason
             FROM jobs
             WHERE status = 'Skipped'
             ORDER BY match_score DESC

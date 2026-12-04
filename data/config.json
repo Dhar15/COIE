@@ -11,6 +11,6 @@
     "Mumbai",
     "Pune"
   ],
-  "match_threshold": 65,
+  "match_threshold": 60,
   "outreach_threshold": 75
 }
