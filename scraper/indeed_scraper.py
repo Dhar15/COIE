@@ -113,7 +113,8 @@ class IndeedScraper(BaseScraper):
             () => {
                 // data-jk is on the <a> inside <h2>, not on the card container
                 const anchors = Array.from(document.querySelectorAll(
-                    '.job_seen_beacon h2 a, .job_seen_beacon a[data-jk], .job_seen_beacon a[href*="jk="]'));
+                    '.job_seen_beacon h2 a, .job_seen_beacon a[data-jk], .job_seen_beacon a[href*="jk="]'))
+                    .filter(a => a.offsetParent !== null);
                 const results = [];
                 const seen = new Set();
 
@@ -144,7 +145,7 @@ class IndeedScraper(BaseScraper):
 
                     // Fallback — any element containing "ago" or "day" text near the card
                     const allSpans = cardWrapper ? Array.from(cardWrapper.querySelectorAll('span')) : [];
-                    const dateSpan = allSpans.find(s => /(\\d+\s*(day|hour|minute)|just now|today)/i.test(s.innerText));
+                    const dateSpan = allSpans.find(s => /(\d+\s*(day|hour|minute)|just now|today)/i.test(s.innerText));
                     const posted = dateEl?.innerText?.trim() || dateSpan?.innerText?.trim() || '';
 
                     const company = compEl?.innerText?.trim() || '';
@@ -171,7 +172,13 @@ class IndeedScraper(BaseScraper):
             return []
 
         jobs = []
+        misses = 0
+
         for card in raw_cards:
+            if misses >= 3:
+                logger.warning(f"[Indeed] Panel failed {misses}x for {keyword} @ {location} — skipping rest")
+                break
+           
             jk           = card.get("jk", "")
             title_text   = card.get("title", "")
             company_text = card.get("company", "")
@@ -187,7 +194,16 @@ class IndeedScraper(BaseScraper):
                 if el:
                     try:
                         el.click(timeout=5000, force=True)  
-                        time.sleep(1.5)                       
+                        try:
+                            page.wait_for_selector('.simple-job-description-html, [data-testid="viewjob-job-content"], #jobDescriptionText', timeout=4000)
+                        except Exception:
+                            misses += 1
+                            logger.warning(f"[Indeed] JD panel did not appear for {jk} (miss {misses})")
+                            if not getattr(self, "_panel_dumped", False):
+                                self._panel_dumped = True
+                                os.makedirs("data", exist_ok=True)
+                                with open("data/indeed_panel.html", "w", encoding="utf-8") as f:
+                                    f.write(page.content())                      
                     except Exception as e:
                         logger.warning(f"[Indeed] Click failed for {jk}: {e}")
                         desc = ""
@@ -195,10 +211,10 @@ class IndeedScraper(BaseScraper):
                     desc = page.evaluate("""
                         () => {
                             const sels = [
+                                '.simple-job-description-html',
+                                '[data-testid="viewjob-job-content"]',
                                 '#jobDescriptionText',
                                 '.jobsearch-jobDescriptionText',
-                                '[id*="jobDescription"]',
-                                '[class*="jobDescription"]',
                             ];
                             for (const s of sels) {
                                 const el = document.querySelector(s);
@@ -226,6 +242,9 @@ class IndeedScraper(BaseScraper):
             except Exception as e:
                 logger.warning(f"[Indeed] Click failed for {jk}: {e}")
                 desc = ""
+
+            if not desc:
+                continue
 
             job_url = f"https://in.indeed.com/viewjob?jk={jk}"
             jobs.append(self.make_job(
