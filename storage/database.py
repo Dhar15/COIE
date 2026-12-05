@@ -84,7 +84,7 @@ def cleanup_old_jobs(days: int = 7):
         deleted = conn.execute("""
             DELETE FROM jobs
             WHERE scraped_at < datetime('now', ? || ' days')
-            AND status IN ('New', 'Skipped')
+            AND status IN ('New', 'Skipped', 'Expired')
         """, (f"-{days}",)).rowcount
     logger.info(f"Cleaned up {deleted} stale jobs older than {days} days")
 
@@ -126,3 +126,9 @@ def update_outreach(hash_id: str, recruiter: dict, email: dict):
             email.get("body", ""),
             hash_id
         ))
+
+def mark_expired(hash_ids: list):
+    with get_conn() as conn:
+        conn.executemany("UPDATE jobs SET status='Expired' WHERE hash_id=?",
+                         [(str(h),) for h in hash_ids])
+    logger.info(f"Marked {len(hash_ids)} jobs as Expired")

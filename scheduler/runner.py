@@ -10,8 +10,10 @@ from scraper.naukri_scraper   import NaukriScraper
 from scraper.indeed_scraper   import IndeedScraper
 from scraper.deduplicator     import deduplicate
 from scorer.scorer            import score_jobs
-from storage.database         import init_db, insert_job, update_score, cleanup_old_jobs
+from storage.database         import init_db, insert_job, update_score, cleanup_old_jobs, mark_expired
 from config                   import RUN_TIME1, RUN_TIME2
+
+from scraper.liveness import check_alive
 
 os.makedirs("logs", exist_ok=True)
 logger.add("logs/coie.log", rotation="2 days", retention="7 days")
@@ -69,6 +71,11 @@ def run_pipeline():
 
     # 6. Summary
     high = [j for j in scored_jobs if j.match_score >= MATCH_THRESHOLD]
+
+    expired_ids = set(check_alive(high))
+    if expired_ids:
+        mark_expired(list(expired_ids))
+        high = [j for j in high if j.hash_id not in expired_ids]
     
     logger.info(f"Pipeline done. {len(high)} jobs above {MATCH_THRESHOLD}% threshold.")
     for j in high:

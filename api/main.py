@@ -154,7 +154,7 @@ def get_jobs(min_score: float = 0, limit: int = 100):
                    recruiter_linkedin, email_subject, email_body, status, match_reason
             FROM jobs
             WHERE match_score >= ?
-            AND status NOT IN ('Skipped', 'Rejected')  
+            AND status NOT IN ('Skipped', 'Rejected', 'Expired')  
             ORDER BY match_score DESC
             LIMIT ?
         """, (min_score, limit)).fetchall()
@@ -208,7 +208,7 @@ def get_stats():
             SELECT title, company, match_score, source, status
             FROM jobs
             WHERE match_score >= ?
-            AND status NOT IN ('Skipped', 'Rejected')
+            AND status NOT IN ('Skipped', 'Rejected', 'Expired')
             ORDER BY match_score DESC
             LIMIT 5
         """,(read_config()["match_threshold"],)).fetchall()
@@ -304,7 +304,7 @@ def export_jobs():
                    posted_text, status, url, recruiter, scraped_at, recruiter_email
             FROM jobs
             WHERE match_score > 0
-            AND status NOT IN ('Skipped', 'Rejected')
+            AND status NOT IN ('Skipped', 'Rejected', 'Expired')
             ORDER BY match_score DESC
         """).fetchall()
 

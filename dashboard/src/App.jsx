@@ -148,7 +148,7 @@ const styles = `
   @media (max-width: 800px)  { .two-col, .col-wide-narrow { grid-template-columns: 1fr; } .app { grid-template-columns: 1fr; } .sidebar { display: none; } }
 `;
 
-const STATUSES = ["New","Outreach Sent","Replied","Interview","Rejected","Skipped"];
+const STATUSES = ["New","Outreach Sent","Replied","Interview","Rejected","Skipped","Expired"];
 
 function useFetch(url) {
   const [data, setData]    = useState(null);
@@ -191,7 +191,7 @@ function ScoreBar({ score }) {
 }
 
 function StatusBadge({ status }) {
-  const map = { "Outreach Sent":"badge-purple","Replied":"badge-green","Interview":"badge-green","New":"badge-gray","Rejected":"badge-red","Skipped":"badge-gray" };
+  const map = { "Outreach Sent":"badge-purple","Replied":"badge-green","Interview":"badge-green","New":"badge-gray","Rejected":"badge-red","Skipped":"badge-gray","Expired":"badge-red" };
   return <span className={`badge ${map[status]||"badge-gray"}`}>{status||"New"}</span>;
 }
 
@@ -767,7 +767,7 @@ function OutreachCard({ job: j, onStatusChange }) {
         )}
 
         {/* Status buttons */}
-        {["Outreach Sent","Replied","Interview","Skipped"].map(s => (
+        {["Outreach Sent","Replied","Interview","Skipped","Expired"].map(s => (
           <button key={s}
             className={`action-btn ${status===s?"active":""}`}
             onClick={() => handleStatus(s)}>
