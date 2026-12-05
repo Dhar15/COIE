@@ -14,6 +14,7 @@ from storage.database         import init_db, insert_job, update_score, cleanup_
 from config                   import RUN_TIME1, RUN_TIME2
 
 from scraper.liveness import check_alive
+from concurrent.futures import ThreadPoolExecutor
 
 os.makedirs("logs", exist_ok=True)
 logger.add("logs/coie.log", rotation="2 days", retention="7 days")
@@ -31,6 +32,15 @@ def load_config():
             return {**default, **json.load(f)}
     return default
 
+def _run_scraper(Scraper, keywords, locations):
+    try:
+        jobs = Scraper().scrape(keywords, locations)
+    except Exception as e:
+        logger.error(f"{Scraper.SOURCE} failed: {e}")
+        jobs = []
+    logger.info(f"{Scraper.SOURCE}: {len(jobs)} jobs fetched")
+    return jobs
+
 def run_pipeline():
     cfg                = load_config()        #Fresh read every run
     KEYWORDS           = cfg["keywords"]
@@ -46,11 +56,10 @@ def run_pipeline():
     logger.info("=" * 50)
 
     # 1. Scrape
-    all_jobs = []
-    for Scraper in [LinkedInScraper, NaukriScraper, IndeedScraper]:
-        jobs = Scraper().scrape(KEYWORDS, LOCATIONS)
-        all_jobs.extend(jobs)
-        logger.info(f"{Scraper.SOURCE}: {len(jobs)} jobs fetched")
+    scrapers = [LinkedInScraper, NaukriScraper, IndeedScraper]
+    with ThreadPoolExecutor(max_workers=len(scrapers)) as pool:
+        futures  = [pool.submit(_run_scraper, S, KEYWORDS, LOCATIONS) for S in scrapers]
+        all_jobs = [job for f in futures for job in f.result()]
 
     # 2. Deduplicate
     unique_jobs = deduplicate(all_jobs)

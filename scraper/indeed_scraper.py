@@ -40,7 +40,7 @@ class IndeedScraper(BaseScraper):
         with sync_playwright() as p:
             browser = p.chromium.launch(
                 headless=False,
-                args=["--no-sandbox", "--disable-blink-features=AutomationControlled", "--start-maximized"]
+                args=["--no-sandbox", "--disable-blink-features=AutomationControlled", "--window-position=-2400,-2400", "--window-size=1366,768"]
             )
             ctx = browser.new_context(
                 user_agent=(

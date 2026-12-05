@@ -20,7 +20,7 @@ class NaukriScraper(BaseScraper):
         with sync_playwright() as p:
             browser = p.chromium.launch(
                 headless=False,          # ← Run visible to bypass bot detection
-                args=["--no-sandbox", "--start-maximized"]
+                args=["--no-sandbox", "--window-position=-2400,-2400", "--window-size=1366,768"]
             )
             ctx = browser.new_context(
                 user_agent=(

@@ -42,7 +42,7 @@ def check_alive(jobs: list) -> list[str]:
     expired = []
     logger.info(f"[Liveness] Checking {len(jobs)} job links")
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=False, args=["--no-sandbox", "--start-maximized"])
+        browser = p.chromium.launch(headless=False, args=["--no-sandbox", "--window-position=-2400,-2400", "--window-size=1366,768"])
         ctx = browser.new_context(
             user_agent=("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                         "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"),

@@ -61,8 +61,12 @@ def _call(client, prompt: str, retries: int = 3) -> str:
     for attempt in range(1, retries + 1):
         try:
             resp = client.chat.completions.create(
-                model=GROQ_MODEL, messages=[{"role": "user", "content": prompt}], max_tokens=2500)
-            return resp.choices[0].message.content or ""
+                model=GROQ_MODEL, messages=[{"role": "user", "content": prompt}], max_tokens=4000)
+            content = resp.choices[0].message.content or ""
+            if content.strip():
+                return content
+            logger.warning(f"[Judge] Empty reply (attempt {attempt}/{retries}) — retrying")
+            continue
         except Exception as e:
             wait = 10 * attempt
             logger.warning(f"[Judge] Groq call failed (attempt {attempt}/{retries}): {e} — retrying in {wait}s")
