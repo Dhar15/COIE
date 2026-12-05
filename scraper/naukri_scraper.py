@@ -114,7 +114,8 @@ class NaukriScraper(BaseScraper):
                         company: companyEl ? companyEl.innerText.trim() : '',
                         loc:     locEl     ? locEl.innerText.trim()     : '',
                         exp:     expEl     ? expEl.innerText.trim()     : '',
-                        desc:    descText + (tags ? ' Skills: ' + tags  : ''),
+                        desc:    (expEl ? 'Experience required: ' + expEl.innerText.trim() + '. ' : '')
+                            + descText + (tags ? ' Skills: ' + tags  : ''),
                         posted:  postedEl  ? postedEl.innerText.trim()  : '',
                     };
                 });
@@ -122,6 +123,9 @@ class NaukriScraper(BaseScraper):
         """)
 
         jobs = []
+        with_exp = sum(1 for c in raw_cards if c.get("exp"))
+        logger.info(f"[Naukri] {with_exp}/{len(raw_cards)} cards had an experience range — {keyword} @ {location}")
+       
         for card in raw_cards:
             if not card["title"] or not card["company"]:
                 continue
